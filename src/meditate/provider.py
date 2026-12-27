@@ -10,7 +10,7 @@ from typing import Any, Protocol, cast
 
 from .config import Config
 from .models import RunUsage
-from .util import fail
+from .util import canonical_json_bytes, fail
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,20 @@ def _env_file(path: Path | None) -> dict[str, str]:
     return values
 
 
+def _schema_instruction(schema: dict[str, Any]) -> str:
+    return (
+        "\n\nReturn exactly one JSON object and nothing else: no prose and no code fence. "
+        "It must validate against this JSON Schema, with every required key present and no "
+        "other keys:\n" + canonical_json_bytes(schema).decode("utf-8").strip()
+    )
+
+
+def schema_prompt_bytes(config: Config, schema: dict[str, Any]) -> int:
+    """What `schema_in_prompt` adds to the system prompt, for input estimates."""
+
+    return len(_schema_instruction(schema).encode("utf-8")) if config.llm.schema_in_prompt else 0
+
+
 def resolve_anthropic_key(config: Config) -> tuple[SecretValue, tuple[str, ...]]:
     file_values = _env_file(config.env_file)
     warnings: list[str] = []
@@ -95,11 +109,14 @@ class AnthropicProvider:
         self.max_tokens = config.llm.max_output_tokens
         self.timeout = config.llm.timeout_seconds
         self.effort = config.llm.effort
+        self.schema_in_prompt = config.llm.schema_in_prompt
         self.client = anthropic.Anthropic(api_key=self._secret.value, timeout=self.timeout)
 
     def complete(
         self, *, system: str, payload: str, schema: dict[str, Any]
     ) -> tuple[str, RunUsage]:
+        if self.schema_in_prompt:
+            system += _schema_instruction(schema)
         try:
             response = self.client.messages.create(
                 model=self.model,

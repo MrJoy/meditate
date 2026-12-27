@@ -21,7 +21,7 @@ from typing import Any
 from .candidates import CandidateCluster
 from .config import Config
 from .models import EvidenceEvent, InspectionResult, RunUsage
-from .provider import Provider
+from .provider import Provider, schema_prompt_bytes
 from .redact import sanitize_text, surviving_high_confidence
 from .segment import normalize_directive
 from .util import (
@@ -582,6 +582,7 @@ def run_analysis(
         len(ANALYST_PROMPT.encode("utf-8"))
         + len(packet_bytes)
         + len(canonical_json_bytes(ANALYST_SCHEMA))
+        + schema_prompt_bytes(config, ANALYST_SCHEMA)
     )
     if estimate > config.llm.max_input_tokens:
         fail(

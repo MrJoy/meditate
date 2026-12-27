@@ -38,7 +38,7 @@ from .models import (
     TargetDocument,
     ValidatedPlan,
 )
-from .provider import Provider, create_provider
+from .provider import Provider, create_provider, schema_prompt_bytes
 from .redact import sanitize_text, surviving_high_confidence
 from .segment import (
     is_claude_rules_target,
@@ -1120,7 +1120,10 @@ def _packet(
         data = canonical_json_bytes(packet)
         plan_schema = _schema_for_packet(packet)
         estimate = (
-            len(SYSTEM_PROMPT.encode("utf-8")) + len(data) + len(canonical_json_bytes(plan_schema))
+            len(SYSTEM_PROMPT.encode("utf-8"))
+            + len(data)
+            + len(canonical_json_bytes(plan_schema))
+            + schema_prompt_bytes(config, plan_schema)
         )
         limit = min(config.llm.max_input_tokens, config.llm.max_total_input_tokens)
         if estimate <= limit:
@@ -2979,6 +2982,7 @@ def create_plan(
             len(SYSTEM_PROMPT.encode("utf-8"))
             + len(packet_bytes)
             + len(canonical_json_bytes(plan_schema))
+            + schema_prompt_bytes(config, plan_schema)
         )
         if estimate > min(config.llm.max_input_tokens, config.llm.max_total_input_tokens):
             fail(
